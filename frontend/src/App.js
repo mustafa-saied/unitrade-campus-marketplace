@@ -1,25 +1,179 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import "./App.css";
+import { api } from "./api";
 import Login from "./Login";
 import Register from "./Register";
 import Profile from "./Profile";
+import Home from "./Home";
+import Search from "./Search";
+import ItemsList from "./ItemsList";
+import SingleItem from "./SingleItem";
+import ItemForm from "./ItemForm";
+import DeleteItem from "./DeleteItem";
+import Cart from "./Cart";
 
-function App() {
+const emptyItem = { title: "", category: "Textbooks", price: "", description: "", image: "" };
+
+export default function App() {
   const [page, setPage] = useState("login");
-
   const [student, setStudent] = useState(null);
+  const [items, setItems] = useState([]);
+  const [cart, setCart] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [category, setCategory] = useState("All");
+  const id = student?._id;
+
+  useEffect(() => {
+    if (!id) return;
+    api("/cart/" + id).then((d) => setCart(d.cart)).catch(() => {});
+    api("/items").then((d) => setItems(d.items)).catch(() => {});
+  }, [id]);
+
+  if (!student) {
+    return page === "register"
+      ? <Register setPage={setPage} />
+      : <Login setPage={setPage} setStudent={setStudent} />;
+  }
+
+  const act = async (fn) => {
+    try {
+      await fn();
+    } catch (e) {
+      alert(e.message);
+    }
+  };
+
+  const saveItem = (item) => {
+    setItems((prev) => prev.map((i) => (i.id === item.id ? item : i)));
+    setSelected(item);
+  };
+
+  const addItem = (item) =>
+    act(async () => {
+      const d = await api("/items", "POST", { ...item, sellerId: id });
+      setItems((prev) => [d.item, ...prev]);
+    });
+
+  const updateItem = (item) =>
+    act(async () => {
+      const { item: saved } = await api("/items/" + item.id, "PUT", { ...item, sellerId: id });
+      saveItem(saved);
+      const { title, price, category } = saved;
+      setCart((prev) => prev.map((c) => (c.id === saved.id ? { ...c, title, price, category } : c)));
+    });
+
+  const deleteItem = (itemId) =>
+    act(async () => {
+      await api(`/items/${itemId}?sellerId=${id}`, "DELETE");
+      setItems((prev) => prev.filter((i) => i.id !== itemId));
+      setCart((prev) => prev.filter((i) => i.id !== itemId));
+      setSelected(null);
+      setPage("items");
+    });
+
+  const addReview = (itemId, comment) =>
+    act(async () => {
+      const d = await api(`/items/${itemId}/reviews`, "POST", { user: student.fullName, comment });
+      saveItem(d.item);
+    });
+
+  const addToCart = (item) =>
+    act(async () => {
+      const { id: itemId, title, category, price, seller } = item;
+      const d = await api("/cart/" + id, "POST", { id: itemId, title, category, price, seller });
+      setCart(d.cart);
+    });
+
+  const removeFromCart = (itemId) =>
+    act(async () => {
+      const d = await api(`/cart/${id}/${itemId}`, "DELETE");
+      setCart(d.cart);
+    });
+
+  const logout = () => {
+    setStudent(null);
+    setCart([]);
+    setPage("login");
+  };
+
+  const visible = items.filter(
+    (i) =>
+      i.title.toLowerCase().includes(searchTerm.toLowerCase()) &&
+      (category === "All" || i.category === category)
+  );
+
+  const pages = {
+    home: <Home setPage={setPage} student={student} />,
+    profile: <Profile student={student} setStudent={setStudent} onLogout={logout} />,
+    items: (
+      <div className="page-container">
+        <h2>Browse Items</h2>
+        <Search {...{ searchTerm, setSearchTerm, category, setCategory }} />
+        <ItemsList
+          products={visible}
+          onSelectProduct={(item) => {
+            setSelected(item);
+            setPage("details");
+          }}
+        />
+      </div>
+    ),
+    details: selected && (
+      <div className="page-container">
+        <SingleItem
+          product={selected}
+          goBack={() => setPage("items")}
+          addToCart={addToCart}
+          inCart={cart.some((c) => c.id === selected.id)}
+          isOwner={selected.sellerId === id}
+          onEdit={() => setPage("update")}
+          onDelete={() => setPage("delete")}
+          onAddReview={addReview}
+        />
+      </div>
+    ),
+    create: (
+      <ItemForm
+        key="create"
+        title="Post New Item"
+        initial={emptyItem}
+        submitLabel="Create Item"
+        successMessage="Item created successfully!"
+        resetOnSubmit
+        onSubmit={addItem}
+        onCancel={() => setPage("items")}
+      />
+    ),
+    update: selected && (
+      <ItemForm
+        key="update"
+        title="Update Item"
+        initial={selected}
+        submitLabel="Update Item"
+        successMessage="Item updated successfully!"
+        onSubmit={updateItem}
+        onCancel={() => setPage("details")}
+      />
+    ),
+    delete: selected && (
+      <DeleteItem item={selected} onConfirmDelete={deleteItem} onCancel={() => setPage("details")} />
+    ),
+    cart: <Cart cart={cart} onRemove={removeFromCart} setPage={setPage} />,
+  };
+
+  const nav = [["home", "Home"], ["items", "Browse"], ["create", "Sell"], ["cart", `Cart (${cart.length})`], ["profile", "Profile"]];
 
   return (
     <div className="App">
-
-      {page === "login" && <Login setPage={setPage} setStudent={setStudent} />}
-
-      {page === "register" && <Register setPage={setPage} />}
-
-      {page === "profile" && <Profile student={student} setStudent={setStudent} setPage={setPage} />}
-
+      <nav className="navbar">
+        <strong className="logo" onClick={() => setPage("home")}>UniTrade</strong>
+        <div className="nav-links">
+          {nav.map(([p, label]) => <button key={p} onClick={() => setPage(p)}>{label}</button>)}
+          <button onClick={logout}>Logout</button>
+        </div>
+      </nav>
+      {pages[page]}
     </div>
   );
 }
-
-export default App;

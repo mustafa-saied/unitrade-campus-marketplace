@@ -1,137 +1,53 @@
-import React, { useState } from 'react';
+import React, { useState } from "react";
+import { api } from "./api";
+import Card from "./Card";
+import Field from "./Field";
 
-const API_URL = "http://localhost:5000/api";
+const editable = [["Full Name", "fullName", "text"], ["Department", "department", "text"], ["Phone", "phone", "tel"]];
 
-function Profile({ student, setStudent, setPage }) {
-  const [isEditing, setIsEditing] = useState(false);
-  const [form, setForm] = useState({
-    fullName: student.fullName,
-    department: student.department,
-    phone: student.phone
-  });
-
+export default function Profile({ student, setStudent, onLogout }) {
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState({ fullName: student.fullName, department: student.department, phone: student.phone });
   const [message, setMessage] = useState("");
 
-  const handleChange = (event) => {
-    setForm({
-      ...form,
-      [event.target.name]: event.target.value
-    });
-  };
-
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-
+  const submit = async (e) => {
+    e.preventDefault();
     setMessage("");
-
     try {
-      const response = await fetch(API_URL + "/User/" + student._id, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify(form)
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Update failed");
-      }
-
+      const data = await api("/User/" + student._id, "PUT", form);
       setStudent(data.user);
-      setIsEditing(false);
+      setEditing(false);
       setMessage("Profile updated successfully!");
-
-    } catch (error) {
-      setMessage(error.message);
+    } catch (err) {
+      setMessage(err.message);
     }
   };
 
+  const rows = [["Full Name", student.fullName], ["University Email", student.email], ["Department", student.department], ["Phone", student.phone]];
+
   return (
-    <div className="profile-wrapper">
-      <div className="profile-card">
-
-        <header className="profile-header">
-          <h2>Student Profile</h2>
-        </header>
-
-        <div className="message-box">{message}</div>
-
-        {isEditing === false && (
-          <div className="profile-details">
-            <div className="detail-row">
-              <strong>Full Name:</strong>
-              <span>{student.fullName}</span>
-            </div>
-            <div className="detail-row">
-              <strong>University Email:</strong>
-              <span>{student.email}</span>
-            </div>
-            <div className="detail-row">
-              <strong>Department:</strong>
-              <span>{student.department}</span>
-            </div>
-            <div className="detail-row">
-              <strong>Phone:</strong>
-              <span>{student.phone}</span>
-            </div>
-
-            <div className="profile-actions">
-              <button type="button" className="btn-primary" onClick={() => setIsEditing(true)}>Edit Profile</button>
-              <button type="button" className="btn-secondary" onClick={() => setPage("login")}>Logout</button>
-            </div>
+    <Card title="Student Profile" message={message}>
+      {editing ? (
+        <form onSubmit={submit}>
+          {editable.map(([label, name, type]) => (
+            <Field key={name} {...{ label, name, type, form, setForm }} />
+          ))}
+          <div className="profile-actions">
+            <button type="submit" className="btn-primary">Save Changes</button>
+            <button type="button" className="btn-secondary" onClick={() => setEditing(false)}>Cancel</button>
           </div>
-        )}
-
-        {isEditing === true && (
-          <form className="profile-edit-form" onSubmit={handleSubmit}>
-            <div className="form-group">
-              <label>Full Name</label>
-              <input
-                type="text"
-                name="fullName"
-                placeholder="Enter your full name"
-                value={form.fullName}
-                onChange={handleChange}
-                required
-              />
-            </div>
-
-            <div className="form-group">
-              <label>Department</label>
-              <input
-                type="text"
-                name="department"
-                placeholder="Enter your department"
-                value={form.department}
-                onChange={handleChange}
-                required
-              />
-            </div>
-
-            <div className="form-group">
-              <label>Phone</label>
-              <input
-                type="tel"
-                name="phone"
-                placeholder="Enter your phone number"
-                value={form.phone}
-                onChange={handleChange}
-                required
-              />
-            </div>
-
-            <div className="profile-actions">
-              <button type="submit" className="btn-primary">Save Changes</button>
-              <button type="button" className="btn-secondary" onClick={() => setIsEditing(false)}>Cancel</button>
-            </div>
-          </form>
-        )}
-
-      </div>
-    </div>
+        </form>
+      ) : (
+        <div className="profile-details">
+          {rows.map(([label, value]) => (
+            <div key={label} className="detail-row"><strong>{label}:</strong><span>{value}</span></div>
+          ))}
+          <div className="profile-actions">
+            <button className="btn-primary" onClick={() => setEditing(true)}>Edit Profile</button>
+            <button className="btn-secondary" onClick={onLogout}>Logout</button>
+          </div>
+        </div>
+      )}
+    </Card>
   );
 }
-
-export default Profile;
