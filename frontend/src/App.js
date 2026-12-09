@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import "./App.css";
-import { api } from "./api";
+import { api, getToken, setToken } from "./api";
 import Login from "./Login";
 import Register from "./Register";
 import Profile from "./Profile";
@@ -11,14 +11,15 @@ import SingleItem from "./SingleItem";
 import ItemForm from "./ItemForm";
 import DeleteItem from "./DeleteItem";
 import Cart from "./Cart";
+import Orders from "./Orders";
 
 const emptyItem = { title: "", category: "Textbooks", price: "", description: "", image: "" };
 
-const restorablePages = ["home", "items", "create", "cart", "profile"];
+const restorablePages = ["home", "items", "create", "cart", "orders", "profile"];
 
 const loadSavedStudent = () => {
   try {
-    return JSON.parse(sessionStorage.getItem("unitrade_student"));
+    return getToken() ? JSON.parse(sessionStorage.getItem("unitrade_student")) : null;
   } catch {
     return null;
   }
@@ -33,6 +34,7 @@ export default function App() {
   });
   const [items, setItems] = useState([]);
   const [cart, setCart] = useState([]);
+  const [orders, setOrders] = useState({ purchases: [], sales: [] });
   const [selected, setSelected] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [category, setCategory] = useState("All");
@@ -60,8 +62,20 @@ export default function App() {
   }, [page, student]);
 
   useEffect(() => {
+    const expire = () => {
+      setToken(null);
+      setStudent(null);
+      setCart([]);
+      setPage("login");
+    };
+    window.addEventListener("unitrade:unauthorized", expire);
+    return () => window.removeEventListener("unitrade:unauthorized", expire);
+  }, []);
+
+  useEffect(() => {
     if (!id) return;
-    api("/cart/" + id).then((d) => setCart(d.cart)).catch(() => {});
+    api("/cart").then((d) => setCart(d.cart)).catch(() => {});
+    api("/orders").then(setOrders).catch(() => {});
     loadItems();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
@@ -87,13 +101,13 @@ export default function App() {
 
   const addItem = (item) =>
     act(async () => {
-      const d = await api("/items", "POST", { ...item, sellerId: id });
+      const d = await api("/items", "POST", item);
       setItems((prev) => [d.item, ...prev]);
     });
 
   const updateItem = (item) =>
     act(async () => {
-      const { item: saved } = await api("/items/" + item.id, "PUT", { ...item, sellerId: id });
+      const { item: saved } = await api("/items/" + item.id, "PUT", item);
       saveItem(saved);
       const { title, price, category } = saved;
       setCart((prev) => prev.map((c) => (c.id === saved.id ? { ...c, title, price, category } : c)));
@@ -101,7 +115,7 @@ export default function App() {
 
   const deleteItem = (itemId) =>
     act(async () => {
-      await api(`/items/${itemId}?sellerId=${id}`, "DELETE");
+      await api(`/items/${itemId}`, "DELETE");
       setItems((prev) => prev.filter((i) => i.id !== itemId));
       setCart((prev) => prev.filter((i) => i.id !== itemId));
       setSelected(null);
@@ -110,24 +124,43 @@ export default function App() {
 
   const addReview = (itemId, comment) =>
     act(async () => {
-      const d = await api(`/items/${itemId}/reviews`, "POST", { user: student.fullName, comment });
+      const d = await api(`/items/${itemId}/reviews`, "POST", { comment });
       saveItem(d.item);
     });
 
   const addToCart = (item) =>
     act(async () => {
-      const { id: itemId, title, category, price, seller } = item;
-      const d = await api("/cart/" + id, "POST", { id: itemId, title, category, price, seller });
+      const d = await api("/cart", "POST", { itemId: item.id });
       setCart(d.cart);
     });
 
   const removeFromCart = (itemId) =>
     act(async () => {
-      const d = await api(`/cart/${id}/${itemId}`, "DELETE");
+      const d = await api(`/cart/${itemId}`, "DELETE");
       setCart(d.cart);
     });
 
+  const loadOrders = () => api("/orders").then(setOrders);
+
+  const checkout = () =>
+    act(async () => {
+      const d = await api("/orders", "POST");
+      setCart([]);
+      if (d.skipped.length) alert("These items were no longer available: " + d.skipped.join(", "));
+      await loadOrders();
+      loadItems();
+      setPage("orders");
+    });
+
+  const orderAction = (orderId, action) =>
+    act(async () => {
+      await api(`/orders/${orderId}/status`, "PATCH", { action });
+      await loadOrders();
+      loadItems();
+    });
+
   const logout = () => {
+    setToken(null);
     setStudent(null);
     setCart([]);
     setPage("login");
@@ -195,17 +228,18 @@ export default function App() {
     delete: selected && (
       <DeleteItem item={selected} onConfirmDelete={deleteItem} onCancel={() => setPage("details")} />
     ),
-    cart: <Cart cart={cart} onRemove={removeFromCart} setPage={setPage} />,
+    cart: <Cart cart={cart} onRemove={removeFromCart} onCheckout={checkout} setPage={setPage} />,
+    orders: <Orders orders={orders} onAction={orderAction} />,
   };
 
-  const nav = [["home", "Home"], ["items", "Browse"], ["create", "Sell"], ["cart", `Cart (${cart.length})`], ["profile", "Profile"]];
+  const nav = [["home", "Home"], ["items", "Browse"], ["create", "Sell"], ["cart", `Cart (${cart.length})`], ["orders", "Orders"], ["profile", "Profile"]];
 
   return (
     <div className="App">
       <nav className="navbar">
         <strong className="logo" onClick={() => setPage("home")}>UniTrade</strong>
         <div className="nav-links">
-          {nav.map(([p, label]) => <button key={p} onClick={() => { setPage(p); if (p === "items") loadItems(); }}>{label}</button>)}
+          {nav.map(([p, label]) => <button key={p} onClick={() => { setPage(p); if (p === "items") loadItems(); if (p === "orders") act(loadOrders); }}>{label}</button>)}
           <button onClick={logout}>Logout</button>
         </div>
       </nav>

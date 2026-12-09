@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { api } from "./api";
+import { api, setToken } from "./api";
 import Card from "./Card";
 import Field from "./Field";
 
@@ -12,6 +12,7 @@ export default function Login({ setPage, setStudent }) {
     setMessage("");
     try {
       const data = await api("/login", "POST", form);
+      setToken(data.token);
       setStudent(data.user);
       setPage("home");
     } catch (err) {

@@ -14,7 +14,7 @@ export default function Profile({ student, setStudent, onLogout }) {
     e.preventDefault();
     setMessage("");
     try {
-      const data = await api("/User/" + student._id, "PUT", form);
+      const data = await api("/profile", "PUT", form);
       setStudent(data.user);
       setEditing(false);
       setMessage("Profile updated successfully!");

@@ -13,15 +13,18 @@ export default function SingleItem({ product, goBack, addToCart, inCart, isOwner
           <p className="price">Price: {product.price} EGP</p>
           <p><strong>Category:</strong> {product.category}</p>
           <p><strong>Seller:</strong> {product.seller}</p>
+          <p><strong>Status:</strong> {product.status}</p>
           <p><strong>Details:</strong> {product.description}</p>
 
-          <div className="profile-actions">
-            <button className="btn-primary" onClick={() => addToCart(product)} disabled={inCart}>
-              {inCart ? "In cart" : "Add to cart"}
-            </button>
-          </div>
+          {!isOwner && (
+            <div className="profile-actions">
+              <button className="btn-primary" onClick={() => addToCart(product)} disabled={inCart || product.status !== "available"}>
+                {product.status !== "available" ? "Not available" : inCart ? "In cart" : "Add to cart"}
+              </button>
+            </div>
+          )}
 
-          {isOwner && (
+          {isOwner && product.status === "available" && (
             <div className="profile-actions">
               <button className="btn-secondary" onClick={onEdit}>Edit</button>
               <button className="btn-secondary" onClick={onDelete}>Delete</button>

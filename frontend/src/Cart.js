@@ -1,7 +1,7 @@
 import React from "react";
 import Card from "./Card";
 
-export default function Cart({ cart, onRemove, setPage }) {
+export default function Cart({ cart, onRemove, onCheckout, setPage }) {
   const total = cart.reduce((sum, i) => sum + i.price, 0);
 
   return (
@@ -20,7 +20,8 @@ export default function Cart({ cart, onRemove, setPage }) {
         </div>
       )}
       <div className="profile-actions">
-        <button className="btn-primary" onClick={() => setPage("items")}>Continue shopping</button>
+        {cart.length > 0 && <button className="btn-primary" onClick={onCheckout}>Place order</button>}
+        <button className="btn-secondary" onClick={() => setPage("items")}>Continue shopping</button>
       </div>
     </Card>
   );

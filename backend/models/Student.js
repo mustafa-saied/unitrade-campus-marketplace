@@ -6,6 +6,7 @@ const studentSchema = new mongoose.Schema({
   phone: { type: String, required: true, trim: true },
   department: { type: String, default: "Not specified", trim: true },
   password: { type: String, required: true },
+  role: { type: String, enum: ["student", "admin"], default: "student" },
 });
 
 export default mongoose.model("Student", studentSchema);

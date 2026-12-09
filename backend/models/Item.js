@@ -16,6 +16,7 @@ const itemSchema = new mongoose.Schema(
     description: { type: String, required: true, trim: true },
     image: { type: String, default: "" },
     imageId: { type: String, default: "" },
+    status: { type: String, enum: ["available", "reserved", "sold"], default: "available", index: true },
     seller: { type: String, required: true, trim: true },
     sellerId: { type: mongoose.Schema.Types.ObjectId, ref: "Student", required: true },
     reviews: [reviewSchema],
